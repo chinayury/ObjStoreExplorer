@@ -5,7 +5,7 @@
 # 许可证：GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
 """
-ObjStoreExplorer - MinIO/S3 对象存储管理工具 (v0.1.0 正式版)
+ObjStoreExplorer - MinIO/S3 对象存储管理工具
 
 架构 (均位于 objstoreexplorer 包内):
     config/    配置与异常定义
@@ -32,7 +32,7 @@ ObjStoreExplorer - MinIO/S3 对象存储管理工具 (v0.1.0 正式版)
 """
 
 # 版本号的唯一真源是 config/settings.py:APP_VERSION。
-# 这里做转发而不是再写一份字面量 —— 之前两处各写一个 "0.1.0", 是版本漂移的隐患点。
+# 包入口直接转发配置中的版本号，避免重复维护。
 # 用惰性导入避免在包初始化期就拉起 config -> core -> services 整条依赖链。
 def __getattr__(name):
     if name in ("__version__", "APP_VERSION"):
