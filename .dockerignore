@@ -4,7 +4,6 @@
 # 版本管理 / CI
 .git
 .gitignore
-.gitlab-ci.yml
 
 # 运行时用户数据 (含 web.db / explorer.key / config.db, 绝不入镜像)
 data/
