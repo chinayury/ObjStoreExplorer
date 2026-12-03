@@ -477,6 +477,82 @@ def test_persist_pause_flag_roundtrip(tmp_path):
     assert store.is_task_pause_requested("t-pause") is False
 
 
+# ==================== 文件夹删除前缀边界 ====================
+
+
+class _FolderDeleteClient:
+    """记录 list 前缀与批量删除 key 的最小 S3 替身"""
+
+    def __init__(self, keys):
+        from types import SimpleNamespace
+
+        self.keys = list(keys)
+        self.deleted = []
+        self.listed_prefix = None
+        self.is_connected = True
+        self._client = SimpleNamespace(remove_objects=self._remove_objects)
+
+    def list_objects(self, bucket, prefix, recursive):
+        self.listed_prefix = prefix
+        return True, [
+            {"name": key} for key in self.keys if key.startswith(prefix)
+        ]
+
+    def _remove_objects(self, bucket, objects):
+        self.deleted.extend(obj.name for obj in objects)
+        return []
+
+
+def test_delete_folder_normalizes_prefix_and_preserves_siblings():
+    """删除 a 文件夹只能命中 a/ 子树, 不能误删 abc.txt / a.txt / a2/"""
+    from objstoreexplorer.core.file_manager import FileManager
+
+    client = _FolderDeleteClient(["a/", "a/file.txt", "abc.txt", "a.txt", "a2/x"])
+    ok, _ = FileManager(client).delete_folder("bucket", "a")
+    assert ok is True
+    assert client.listed_prefix == "a/"
+    assert set(client.deleted) == {"a/", "a/file.txt"}
+
+
+def test_delete_folder_rejects_empty_prefix():
+    """空前缀代表桶根, 核心层必须拒绝而不是列举并删除全桶"""
+    from objstoreexplorer.core.file_manager import FileManager
+
+    client = _FolderDeleteClient(["a.txt"])
+    ok, msg = FileManager(client).delete_folder("bucket", "")
+    assert ok is False and "前缀不能为空" in msg
+    assert client.listed_prefix is None and client.deleted == []
+
+
+# ==================== 预签名 URL 对象 key 边界 ====================
+
+
+class _PresignSigner:
+    def __init__(self):
+        self.calls = 0
+
+    def get_presigned_url(self, method, bucket, key, expires):
+        self.calls += 1
+        return f"https://example.test/{bucket}/{key}"
+
+
+def test_presigned_url_rejects_empty_and_folder_keys():
+    """核心层拒绝空 key 与文件夹 key, 避免签出桶列表链接"""
+    from objstoreexplorer.core.s3_client_v1 import S3ClientV1
+
+    client = S3ClientV1("localhost:9000", "ak", "sk")
+    signer = _PresignSigner()
+    client._client = signer
+    for key in ("", "   ", "folder/"):
+        ok, message = client.get_presigned_url("bucket", key)
+        assert ok is False and "空 key 或文件夹" in message
+    assert signer.calls == 0
+
+    ok, url = client.get_presigned_url("bucket", "folder/file.txt")
+    assert ok is True and url.endswith("folder/file.txt")
+    assert signer.calls == 1
+
+
 def test_taskview_pause_resume_via_db(tmp_path):
     """跨 worker 视图 (TaskView) 的暂停/恢复: 经 DB 标志生效并透出 paused"""
     from objstoreexplorer.webapp.tasks import WebTaskManager

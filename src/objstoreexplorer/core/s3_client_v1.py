@@ -749,6 +749,8 @@ class S3ClientV1(S3ClientBase):
         key: str,
         expires: int = 3600,
     ) -> Tuple[bool, Optional[str]]:
+        if not key or not key.strip() or key.endswith("/"):
+            return False, "只能为具体对象生成分享链接，不能是空 key 或文件夹"
         if not self._client:
             return False, "客户端未连接"
         try:

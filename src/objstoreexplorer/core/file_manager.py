@@ -363,13 +363,16 @@ class FileManager:
         return results
 
     def delete_folder(self, bucket: str, prefix: str) -> Tuple[bool, str]:
-        """删除文件夹 (递归删除所有以 prefix 开头的对象,优先批量 API)
+        """删除文件夹 (递归删除所有以规范化 prefix 开头的对象,优先批量 API)
 
         ⚠ 必须**不带上限**地列举 (max_items=0): 上限会把"还有对象没列到"
         误报成"文件夹已删干净", 留下半个文件夹 —— 数据完整性事故。
         """
+        if not prefix or not prefix.strip():
+            return False, "文件夹前缀不能为空"
+        norm = self._norm_prefix(prefix)
         ok, objects = list_objects_with_limit(
-            self._client, bucket, prefix, True, 0
+            self._client, bucket, norm, True, 0
         )
         if not ok:
             return False, objects if isinstance(objects, str) else "获取对象列表失败"
