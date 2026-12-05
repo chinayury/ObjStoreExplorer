@@ -553,6 +553,50 @@ def test_presigned_url_rejects_empty_and_folder_keys():
     assert signer.calls == 1
 
 
+# ==================== 在线图片预览像素上限 ====================
+
+
+class _PreviewClient:
+    is_connected = True
+
+    def stat_object(self, bucket, key):
+        return True, {"size": 4, "content_type": "image/png"}
+
+    def read_object_bytes(self, bucket, key, max_bytes):
+        return True, b"fake"
+
+
+class _FakePreviewImage:
+    def __init__(self, size):
+        self.size = size
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+def test_preview_rejects_excessive_pixels(monkeypatch):
+    """超过 4000 万像素的图片在核心层被拒绝, 不进入浏览器解码"""
+    from PIL import Image
+    from objstoreexplorer.core.file_manager import FileManager
+
+    monkeypatch.setattr(Image, "open", lambda _stream: _FakePreviewImage((10000, 5000)))
+    ok, message = FileManager(_PreviewClient()).preview_object("bucket", "huge.png")
+    assert ok is False and "4000 万" in message
+
+
+def test_preview_allows_normal_image(monkeypatch):
+    """正常尺寸图片保持原有预览行为"""
+    from PIL import Image
+    from objstoreexplorer.core.file_manager import FileManager
+
+    monkeypatch.setattr(Image, "open", lambda _stream: _FakePreviewImage((1920, 1080)))
+    ok, info = FileManager(_PreviewClient()).preview_object("bucket", "normal.png")
+    assert ok is True and info["preview_bytes"] == b"fake"
+
+
 def test_taskview_pause_resume_via_db(tmp_path):
     """跨 worker 视图 (TaskView) 的暂停/恢复: 经 DB 标志生效并透出 paused"""
     from objstoreexplorer.webapp.tasks import WebTaskManager

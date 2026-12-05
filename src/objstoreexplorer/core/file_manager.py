@@ -14,6 +14,8 @@
 """
 from __future__ import annotations
 import os
+import warnings
+from io import BytesIO
 from typing import List, Dict, Optional, Tuple, Any, Callable
 from urllib.parse import unquote
 
@@ -21,7 +23,7 @@ from .s3_client_base import (
     S3ClientBase,
     list_objects_with_limit,
 )
-from ..config.settings import MAX_UPLOAD_SIZE, MAX_LIST_ITEMS
+from ..config.settings import MAX_UPLOAD_SIZE, MAX_LIST_ITEMS, PREVIEW_MAX_PIXELS
 from ..config.exceptions import (
     ConnectionError,
 )
@@ -647,6 +649,32 @@ class FileManager:
     def stat_object(self, bucket: str, key: str) -> Tuple[bool, Optional[Dict[str, Any]]]:
         return self._client.stat_object(bucket, key)
 
+    @staticmethod
+    def _preview_pixel_error(info: Dict[str, Any], key: str, data: bytes) -> str:
+        """在线图片预览的像素硬上限; 非图片或无法识别时保持原有行为。"""
+        content_type = str(info.get("content_type") or "").lower()
+        ext = os.path.splitext(key)[1].lower()
+        if not content_type.startswith("image/") and ext not in {
+            ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff",
+        }:
+            return ""
+        try:
+            from PIL import Image
+        except ImportError:
+            return ""
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+                with Image.open(BytesIO(data)) as image:
+                    width, height = image.size
+        except Image.DecompressionBombError:
+            return "图片像素过大，请下载后查看"
+        except Exception:
+            return ""
+        if width * height > PREVIEW_MAX_PIXELS:
+            return "图片像素超过 4000 万，请下载后查看"
+        return ""
+
     def preview_object(
         self,
         bucket: str,
@@ -664,6 +692,9 @@ class FileManager:
         ok2, data = self._client.read_object_bytes(bucket, key, max_bytes)
         if not ok2:
             return False, data
+        pixel_error = self._preview_pixel_error(info, key, data)
+        if pixel_error:
+            return False, pixel_error
         info["preview_bytes"] = data
         info["preview_size"] = len(data)
         size = info.get("size") or 0

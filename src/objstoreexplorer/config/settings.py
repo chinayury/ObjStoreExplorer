@@ -15,7 +15,7 @@ from pathlib import Path
 # ==================== 应用元信息 ====================
 
 APP_NAME = "ObjStoreExplorer"
-APP_VERSION = "0.6.3"
+APP_VERSION = "0.6.4"
 # 窗口标题 — 故意不带版本号,版本号从关于页查
 APP_DISPLAY_NAME = f"{APP_NAME} - MinIO/S3 管理工具"
 
@@ -87,6 +87,7 @@ def ensure_dirs() -> None:
 # ==================== 业务阈值 ====================
 
 MAX_UPLOAD_SIZE = 100 * 1024 * 1024  # 100MB 单文件上传限制
+PREVIEW_MAX_PIXELS = 40_000_000  # 在线图片预览像素硬上限 (4000 万)
 MAX_LIST_ITEMS = 1000  # 单次列表最大显示数量
 DEFAULT_CACHE_SIZE_MB = 100  # 缓存最大 100MB
 DEFAULT_CACHE_EXPIRE_HOURS = 24  # 缓存过期时间 24h
