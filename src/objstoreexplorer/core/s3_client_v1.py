@@ -346,6 +346,10 @@ class S3ClientV1(S3ClientBase):
     ) -> Tuple[bool, str]:
         if not self._client:
             return False, "客户端未连接"
+        try:
+            expected_size = int(self._client.stat_object(bucket, key).size)
+        except Exception:
+            expected_size = None
         # 下载原子性 (借鉴 Pail「先下临时文件并校验, 通过后才替换目标」):
         # 直接写目标路径时, 网络中断/取消会在本地留下半截文件, 还会覆盖
         # 用户已有同名文件。改为同目录临时文件 + 完成后 os.replace
@@ -372,14 +376,21 @@ class S3ClientV1(S3ClientBase):
                     total = int(response.headers.get("content-length", "0") or 0)
                     if progress_obj:
                         progress_obj.set_meta(total, key)
+                    written = 0
                     with open(tmp_path, "wb") as f:
                         for chunk in response.stream(8192):
+                            if expected_size is not None and written + len(chunk) > expected_size:
+                                raise OSError("下载数据超过对象声明大小")
                             f.write(chunk)
+                            written += len(chunk)
                             if progress_obj:
                                 progress_obj.update(len(chunk))
                 finally:
                     response.close()
                     response.release_conn()
+
+            if expected_size is not None and os.path.getsize(tmp_path) != expected_size:
+                raise OSError("下载数据大小与对象声明不一致")
 
             # 临时文件完整落定才替换目标; 中途失败则旧文件原封不动
             os.replace(tmp_path, local_path)

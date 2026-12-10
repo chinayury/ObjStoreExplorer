@@ -597,6 +597,74 @@ def test_preview_allows_normal_image(monkeypatch):
     assert ok is True and info["preview_bytes"] == b"fake"
 
 
+# ==================== 下载声明大小约束 ====================
+
+
+class _DownloadStat:
+    size = 4
+
+
+class _OversizedResponse:
+    headers = {"content-length": "4"}
+
+    def stream(self, chunk_size):
+        yield b"12345"
+
+    def close(self):
+        pass
+
+    def release_conn(self):
+        pass
+
+
+class _DownloadSizeClient:
+    is_connected = True
+
+    def __init__(self, mode):
+        self.mode = mode
+
+    def stat_object(self, bucket, key):
+        return _DownloadStat()
+
+    def fget_object(self, bucket, key, local_path, progress=None):
+        if self.mode == "fget":
+            with open(local_path, "wb") as handle:
+                handle.write(b"12345")
+            return
+        raise RuntimeError("force streaming fallback")
+
+    def get_object(self, bucket, key):
+        return _OversizedResponse()
+
+
+def test_download_rejects_oversized_stream(tmp_path):
+    """流式回退路径在写入超量数据前失败, 旧目标保持不变"""
+    from objstoreexplorer.core.s3_client_v1 import S3ClientV1
+
+    client = S3ClientV1("localhost:9000", "ak", "sk")
+    client._client = _DownloadSizeClient("stream")
+    target = tmp_path / "object.bin"
+    target.write_bytes(b"old")
+    ok, message = client.download("bucket", "key", str(target))
+    assert ok is False and "大小" in message
+    assert target.read_bytes() == b"old"
+    assert not Path(str(target) + ".ose-tmp").exists()
+
+
+def test_download_rejects_fget_size_mismatch(tmp_path):
+    """fget 路径在原子替换前核对声明大小, 不接受超量文件"""
+    from objstoreexplorer.core.s3_client_v1 import S3ClientV1
+
+    client = S3ClientV1("localhost:9000", "ak", "sk")
+    client._client = _DownloadSizeClient("fget")
+    target = tmp_path / "object.bin"
+    target.write_bytes(b"old")
+    ok, message = client.download("bucket", "key", str(target))
+    assert ok is False and "大小" in message
+    assert target.read_bytes() == b"old"
+    assert not Path(str(target) + ".ose-tmp").exists()
+
+
 def test_taskview_pause_resume_via_db(tmp_path):
     """跨 worker 视图 (TaskView) 的暂停/恢复: 经 DB 标志生效并透出 paused"""
     from objstoreexplorer.webapp.tasks import WebTaskManager
