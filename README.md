@@ -1,25 +1,29 @@
 # ObjStoreExplorer
 
-> MinIO / S3 兼容对象存储管理工具 · **正式稳定版**（桌面版与 Web 容器版版本归一）
-> 桌面版：纯 Python 3.13 + Tkinter · Windows / macOS / Linux
-> Web 版：FastAPI + uvicorn · Docker 容器部署（见 [docs/02-环境部署教程](docs/02-环境部署教程.md) §2.3）
+[![CI](https://github.com/chinayury/ObjStoreExplorer/actions/workflows/ci.yml/badge.svg)](https://github.com/chinayury/ObjStoreExplorer/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/chinayury/ObjStoreExplorer)](https://github.com/chinayury/ObjStoreExplorer/releases/latest)
+[![License](https://img.shields.io/github/license/chinayury/ObjStoreExplorer)](LICENSE.md)
 
-一个对象存储管理工具，提供两种交付形态：
+> **MinIO / S3 对象存储管理工具：桌面同步 + Web 多人访问 + 完整存储治理**
+>
+> 一个工具覆盖桶、对象、用户、策略、版本控制、生命周期与审计日志；支持 Windows / macOS / Linux 桌面端和 Docker 自托管 Web 版。
 
-| 形态 | 技术 | 定位 | 入口 |
-|---|---|---|---|
-| **桌面版** | Tkinter | 单人本地使用，含本地↔远端**同步**、反馈等独有能力 | `python -m objstoreexplorer` |
-| **Web 容器版** | FastAPI + Docker | 浏览器多人访问，viewer/admin 两角色，桶/对象/用户/策略管理 | `docker compose up -d --build` |
+![ObjStoreExplorer Web 数据总览](docs/screenshots/current/overview.png)
 
-两个形态复用同一套 `core/`（S3 客户端/加密/管理器）、`services/`（传输/剪贴板/检索）、
-`config/` 业务层（均位于 `src/objstoreexplorer/` 包内），数据目录互通（连接历史/操作日志共享）。
-桌面版**不监听任何网络端口**，Web 版默认监听容器内 8000（compose 映射宿主 6083）。
+## 目录
 
-> **版本口径**：桌面版与 Web 容器版共用同一版本号，唯一真源为
-> `src/objstoreexplorer/config/settings.py` 的 `APP_VERSION`；
-> 包级 `__init__.py` 与 `webapp/__init__.py` 均为其转发，compose 镜像标签已参数化
-> （`OSE_IMAGE_TAG`，默认 `latest`），不随版本硬编码。完整线索见
-> [CHANGELOG](CHANGELOG.md) 与 [docs/05-开发日志](docs/05-开发日志.md)。
+- [功能](#功能)
+- [截图](#截图)
+- [快速上手](#快速上手)
+- [3 分钟体验](#3-分钟体验)
+- [打包](#打包)
+- [目录结构](#目录结构)
+- [配置](#配置)
+- [安全](#安全)
+- [文档](#文档)
+- [常见问题](#常见问题)
+- [社区](#社区)
+- [许可与信息](#许可与信息)
 
 ---
 
@@ -45,21 +49,55 @@
 
 ---
 
-## 快速开始
+## 截图
+
+### Web 数据总览
+
+一屏查看存储桶、对象数、文件夹数、总容量与桶容量占比。
+
+![Web 数据总览](docs/screenshots/current/overview.png)
+
+### Web 对象资源管理
+
+支持上传、下载、在线预览、重命名、复制粘贴、批量删除与递归搜索。
+
+![Web 对象资源管理](docs/screenshots/current/objects.png)
+
+---
+
+## 快速上手
 
 ### Web 容器版（推荐服务器部署）
 
+前置条件：安装 Docker 与 Docker Compose。
+
 ```bash
-./deploy.sh          # 或 docker compose up -d --build
-# 浏览器打开 http://服务器IP:6083, 初始账号 admin, 密码见 docker logs
+git clone https://github.com/chinayury/ObjStoreExplorer.git
+cd ObjStoreExplorer
+docker compose up -d --build
 ```
 
-详细部署/备份/反向代理说明见 [docs/02-环境部署教程](docs/02-环境部署教程.md) §2.3，功能使用见
-[docs/03-功能使用说明](docs/03-功能使用说明.md)（viewer/admin 两角色）。
+浏览器打开 `http://<服务器IP>:6083`，初始账号为 `admin`，密码查看方式：
 
-### 桌面版 · 从源码运行
+```bash
+docker logs objstoreexplorer-web
+```
 
-源码采用 src 布局，推荐先以可编辑模式安装包，再用模块入口启动：
+也可使用 `./deploy.sh` 完成部署。详细说明见 [docs/02-环境部署教程](docs/02-环境部署教程.md) §2.3。
+
+### 桌面版
+
+**直接下载：** [最新 Windows 版本](https://github.com/chinayury/ObjStoreExplorer/releases/latest)
+
+1. 下载 `ObjStoreExplorer-v<version>-win-x64.zip`
+2. 解压到有写入权限的目录，如 `D:\Tools\ObjStoreExplorer\`
+3. 双击 `ObjStoreExplorer.exe`
+4. 顶部点「连接」，填写 Endpoint / AK / SK
+
+> ⚠ 不要解压到 `C:\Program Files\`——程序要在自己的目录下建 `data/`。
+> ⚠ **立刻备份 `data/explorer.key`**：它丢失 = 库中所有已保存的 AK/SK 永久不可解密。
+
+**从源码运行：**
 
 ```powershell
 python -m venv .venv
@@ -69,28 +107,36 @@ python -m pip install -e .
 python -m objstoreexplorer
 ```
 
-也可直接跑根目录引导壳（自动把 `src/` 加入搜索路径，无需先安装）：
+也可直接运行根目录引导壳：
 
 ```powershell
 python main.py
 ```
 
-需要 **Python 3.13**（实测 3.14.6 亦可）与**含 tkinter 的 Python**（`python.org` 官方版含，Microsoft Store 版不含）。
+需要 **Python 3.13+** 与**含 tkinter 的 Python**。
 
-检查 tkinter：
-```powershell
-python -c "import tkinter; print(tkinter.TkVersion)"
+### 3 分钟体验
+
+不想安装 MinIO？先用官方容器启动一个临时演示服务：
+
+```bash
+docker run -d --name ose-demo-minio \
+  -p 9000:9000 -p 9001:9001 \
+  -e MINIO_ROOT_USER=minioadmin \
+  -e MINIO_ROOT_PASSWORD=minioadmin \
+  minio/minio server /data --console-address ":9001"
 ```
 
-### 桌面版 · 用打包好的 exe
+在 ObjStoreExplorer 中填写：
 
-1. 下载 `ObjStoreExplorer-<version>-win-x64.zip`
-2. 解压到**有写入权限**的目录（如 `D:\Tools\ObjStoreExplorer\`）
-3. 双击 `ObjStoreExplorer.exe`
-4. 顶部点「连接」，填 Endpoint / AK / SK
+| 字段 | 值 |
+|---|---|
+| Endpoint | `127.0.0.1:9000` |
+| Access Key | `minioadmin` |
+| Secret Key | `minioadmin` |
+| HTTPS | 关闭 |
 
-> ⚠ 不要解压到 `C:\Program Files\`——程序要在自己的目录下建 `data/`。
-> ⚠ **立刻备份 `data/explorer.key`**：它丢失 = 库中所有已保存的 AK/SK 永久不可解密。
+连接后即可体验桶/对象浏览、上传下载、预览、标签、版本控制与审计日志。
 
 ---
 
@@ -131,7 +177,12 @@ python build.py
 ├── .github/workflows/             # CI / Release 流水线
 ├── Dockerfile / docker-compose.yml / deploy.sh / deploy.bat   Web 版部署
 ├── build.py / build.spec          # 打包脚本与 PyInstaller 配置
-├── docs/                          # 交付文档（5 篇编号文档 + 截图）
+├── docs/                          # 交付文档（6 篇编号文档 + 截图）
+├── assets/                        # README / GitHub 社交预览图
+├── CONTRIBUTING.md                # 贡献指南
+├── ROADMAP.md                     # 路线图
+├── SECURITY.md                    # 安全策略
+├── CODE_OF_CONDUCT.md             # 行为准则
 ├── AGENTS.md                      # 开发流程规范
 ├── CHANGELOG.md                   # 变更记录
 ├── README.md
@@ -176,13 +227,14 @@ python build.py
 
 ## 文档
 
-完整文档在 [`docs/`](docs/README.md)，按 5 篇编号文档组织：
+完整文档在 [`docs/`](docs/README.md)，按 6 篇编号文档组织：
 
 - [01 项目介绍与架构](docs/01-项目介绍与架构.md) — 双形态架构、功能总览、模块结构、技术栈、设计决策
 - [02 环境部署教程](docs/02-环境部署教程.md) — 桌面版 exe/源码/打包、Web 版 Docker 部署、配置、故障排查
 - [03 功能使用说明](docs/03-功能使用说明.md) — 桌面版与 Web 版各功能页面逐个讲
 - [04 安全设计说明](docs/04-安全设计说明.md) — 桌面版本地攻击面 + Web 版服务端安全、依赖 CVE、权限矩阵
 - [05 开发日志](docs/05-开发日志.md) — 版本迭代、缺陷修复、功能新增、架构改进、验证结论
+- [06 同类项目调研与借鉴](docs/06-同类项目调研与借鉴.md) — 候选项目对比、可落地借鉴点与取舍理由
 
 文档索引与「按问题找文档」见 [docs/README.md](docs/README.md)。
 
@@ -204,6 +256,15 @@ Endpoint 要写 `主机:端口`。不写端口且不写协议时按 MinIO 默认
 
 ---
 
+## 社区
+
+- [贡献指南](CONTRIBUTING.md)
+- [路线图](ROADMAP.md)
+- [安全策略与漏洞报告](SECURITY.md)
+- [行为准则](CODE_OF_CONDUCT.md)
+- [Issue 列表](https://github.com/chinayury/ObjStoreExplorer/issues)
+- [更新日志](CHANGELOG.md)
+
 ## 许可与信息
 
 开发者：智维ITMSKY
@@ -212,11 +273,17 @@ Endpoint 要写 `主机:端口`。不写端口且不写协议时按 MinIO 默认
 
 官网：http://www.itmsky.com
 
-许可证：GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later，见 LICENSE）
+许可证：GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later，见 [LICENSE](LICENSE.md)）
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 
 > 本程序是自由软件：你可以遵照 GNU Affero 通用公共许可证第3版或后续版本的规定，重新分发和/或修改它。
 > 本程序旨在广泛共享，但不提供任何担保；甚至不包含适销性和特定用途适用性的默示保证。详情请参阅 GNU Affero General Public License。
 > 如果你修改本程序并通过网络向公众提供服务（SaaS、Web、API等在线服务），你必须向该服务的使用者提供对应修改后的完整源代码。
-> 你应当随本程序一同收到 GNU Affero General Public License 的副本；如未收到，详见 <https://www.gnu.org/licenses/>。
+> 你应当随本程序一同收到 GNU Affero General Public License 的副本；如未收到，详见 https://www.gnu.org/licenses/。
+
+第三方组件与图标许可说明见 [NOTICE](NOTICE)。
+
+---
+
+如果这个项目对你有帮助，欢迎点亮 Star，让更多人发现它。

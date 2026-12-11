@@ -32,6 +32,7 @@ Thumbs.db
 
 # Local configuration and generated output
 config.json
+.zcode/
 /downloads/
 /output/
 /outputs/

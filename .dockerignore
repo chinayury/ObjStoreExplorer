@@ -40,6 +40,11 @@ docker-compose.yml
 README.md
 change.md
 CHANGELOG.md
+CONTRIBUTING.md
+ROADMAP.md
+SECURITY.md
+CODE_OF_CONDUCT.md
+assets/
 
 # Local configuration, logs and generated output
 .env

@@ -1,0 +1,72 @@
+name: Bug report
+description: 报告可复现的缺陷或异常行为
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提交前请搜索已有 Issue，并确认日志中已移除 AK/SK、Token、Cookie 和真实业务数据。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 请填写 Release 版本号或提交 SHA
+      placeholder: 例如 v0.6.5
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 使用形态
+      options:
+        - 桌面版
+        - Web 容器版
+        - 两者均有
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 操作系统、Python 版本、Docker 版本、MinIO 版本等
+      placeholder: Windows 11 / Python 3.13 / MinIO RELEASE...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请按顺序列出操作步骤
+      placeholder: |
+        1. 启动服务
+        2. 连接存储
+        3. 执行操作
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: 请粘贴已脱敏的日志，或提供截图
+      render: text
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索已有 Issue，未发现重复问题
+          required: true
+        - label: 我已移除所有凭据和真实业务数据
+          required: true
