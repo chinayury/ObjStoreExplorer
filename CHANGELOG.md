@@ -4,6 +4,13 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.7.0] — 2026-12-16 · 许可证迁移至 MIT
+
+- 项目许可证由 AGPL-3.0-or-later 迁移为 MIT：`LICENSE.md` 换为 MIT 全文，`pyproject.toml` 的 SPDX 表达式与 `NOTICE` 同步更新。
+- 129 个源码文件的许可头、桌面版与 Web 版「关于」页的许可说明一并更新为 MIT。
+- 第三方组件许可不受影响，仍在 `NOTICE` 中逐字保留（Lucide ISC、Feather MIT、minio-py Apache-2.0）。
+- 历史 CHANGELOG 条目按「只追加不改写」原则保留原文。
+
 ## [v0.6.5] — 2026-12-11 · 下载声明大小约束
 
 - 流式下载在写入前检查对象声明大小，`fget_object` 在原子替换前核对实际大小，拒绝超量或不一致数据。

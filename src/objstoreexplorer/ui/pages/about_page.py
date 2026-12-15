@@ -1,8 +1,8 @@
 # Project: ObjStoreExplorer 对象存储管理工具
 # Copyright (C) 2026 智维ITMSKY
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # 开发者：智维ITMSKY  |  官网：http://www.itmsky.com
-# 许可证：GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
+# 许可证：MIT License
 
 """关于页面 — 版本 / 功能 / 技术栈 / 检查更新 (「暮橙 Emberline」)"""
 from __future__ import annotations
@@ -67,7 +67,7 @@ class AboutPage(BasePage):
         t.insert("end", f"v{APP_VERSION} — MinIO / S3 桌面客户端\n", "caption")
         t.insert("end", "Copyright (C) 2026 智维ITMSKY\n", "caption")
         t.insert("end", "开发者：智维ITMSKY    官网：http://www.itmsky.com\n", "caption")
-        t.insert("end", "许可证：AGPL-3.0-or-later (GNU Affero General Public License v3.0 or later)\n", "caption")
+        t.insert("end", "许可证：MIT License\n", "caption")
 
         t.insert("end", "简介\n", "h2")
         t.insert("end",
@@ -98,14 +98,14 @@ class AboutPage(BasePage):
 
         t.insert("end", "许可\n", "h2")
         t.insert("end",
-                 "GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)\n"
-                 "SPDX-License-Identifier: AGPL-3.0-or-later\n"
-                 "https://www.gnu.org/licenses/agpl-3.0.html\n\n"
-                 "本程序是自由软件：你可以遵照 GNU Affero 通用公共许可证第 3 版或后续版本的规定，"
-                 "重新分发和/或修改它。\n"
-                 "本程序旨在广泛共享，但不提供任何担保；甚至不包含适销性和特定用途适用性的默示保证。\n"
-                 "如果你修改本程序并通过网络向公众提供服务（SaaS、Web、API 等在线服务），"
-                 "你必须向该服务的使用者提供对应修改后的完整源代码。\n", "body")
+                 "MIT License\n"
+                 "SPDX-License-Identifier: MIT\n"
+                 "https://opensource.org/license/mit\n\n"
+                 "Copyright (c) 2026 智维ITMSKY\n"
+                 "本软件按「原样」提供，不附带任何明示或默示的担保，包括但不限于适销性、"
+                 "特定用途适用性和非侵权的保证。\n"
+                 "你可以在保留版权声明与本许可声明的前提下，自由使用、复制、修改、合并、发布、"
+                 "分发、再许可和/或销售本软件的副本。\n", "body")
 
         t.insert("end", "致谢\n", "h2")
         t.insert("end",

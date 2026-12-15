@@ -1,8 +1,8 @@
 # Project: ObjStoreExplorer 对象存储管理工具
 # Copyright (C) 2026 智维ITMSKY
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # 开发者：智维ITMSKY  |  官网：http://www.itmsky.com
-# 许可证：GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
+# 许可证：MIT License
 
 """全局配置 - 常量、路径、版本
 
@@ -15,7 +15,7 @@ from pathlib import Path
 # ==================== 应用元信息 ====================
 
 APP_NAME = "ObjStoreExplorer"
-APP_VERSION = "0.6.5"
+APP_VERSION = "0.7.0"
 # 窗口标题 — 故意不带版本号,版本号从关于页查
 APP_DISPLAY_NAME = f"{APP_NAME} - MinIO/S3 管理工具"
 

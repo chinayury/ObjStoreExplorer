@@ -11,7 +11,7 @@ requires-python = ">=3.13"
 # SPDX 表达式 + license-files (setuptools>=77): 旧的 license TOML 表与
 # License classifier 已弃用 (2027-02-18 截止)。GitHub 许可证识别只看
 # LICENSE.md 文件内容, 此处仅影响 wheel 元数据。
-license = "AGPL-3.0-or-later"
+license = "MIT"
 license-files = ["LICENSE.md", "NOTICE"]
 authors = [{ name = "智维ITMSKY", email = "41469858@qq.com" }]
 keywords = ["minio", "s3", "object-storage", "storage-manager", "tkinter", "fastapi"]

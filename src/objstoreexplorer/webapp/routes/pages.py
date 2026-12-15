@@ -1,8 +1,8 @@
 # Project: ObjStoreExplorer 对象存储管理工具
 # Copyright (C) 2026 智维ITMSKY
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # 开发者：智维ITMSKY  |  官网：http://www.itmsky.com
-# 许可证：GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
+# 许可证：MIT License
 
 """页面路由 - 登录后 10 个页面 (骨架渲染, 数据由 JS 调 JSON API 异步加载)
 
