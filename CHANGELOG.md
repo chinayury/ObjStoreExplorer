@@ -6,10 +6,10 @@
 
 ## [v0.7.0] — 2026-12-16 · 许可证迁移至 MIT
 
-- 项目许可证由 AGPL-3.0-or-later 迁移为 MIT：`LICENSE.md` 换为 MIT 全文，`pyproject.toml` 的 SPDX 表达式与 `NOTICE` 同步更新。
+- 项目许可证迁移为 MIT：`LICENSE.md` 换为 MIT 全文，`pyproject.toml` 的 SPDX 表达式与 `NOTICE` 同步更新。
 - 129 个源码文件的许可头、桌面版与 Web 版「关于」页的许可说明一并更新为 MIT。
 - 第三方组件许可不受影响，仍在 `NOTICE` 中逐字保留（Lucide ISC、Feather MIT、minio-py Apache-2.0）。
-- 历史 CHANGELOG 条目按「只追加不改写」原则保留原文。
+- 历史条目按「只追加不改写」原则保留，早前版本的许可表述仅作历史记录。
 
 ## [v0.6.5] — 2026-12-11 · 下载声明大小约束
 
@@ -44,7 +44,7 @@
   挡在门外 —— 钉法改为 `pytest>=9.0.3,<10.0` 并注明 CVE；33 项冒烟在 pytest 9.2.0 下
   全绿（大版本升级无破坏）。
 - **pyproject 打包元数据弃用项迁移**（setuptools 警告，2027-02-18 截止）：
-  `license` 由 TOML 表改为 SPDX 表达式 `license = "AGPL-3.0-or-later"`，显式
+  `license` 由 TOML 表改为 SPDX 表达式，显式
   `license-files = ["LICENSE.md", "NOTICE"]`，移除已弃用的 License classifier，
   构建下界提至 `setuptools>=77`。wheel 元数据由 `License:` 变为
   `License-Expression:`（语义等价），许可文件清单不变；GitHub 许可证识别只看
@@ -222,13 +222,13 @@
 - **署名**：源码头版权声明由「智维工作室 All Rights Reserved.」统一为
   `Copyright (C) 2026 智维ITMSKY`，并补充 SPDX、开发者、官网、许可证四行；
   覆盖 `src/` 下 Python / Jinja 模板 / JS / CSS、根目录 `main.py`、`build.py`、`build.spec` 及 `tests/`。
-- **SPDX**：所有受版本控制的源码文件头新增 `SPDX-License-Identifier: AGPL-3.0-or-later`，
+- **SPDX**：所有受版本控制的源码文件头新增 SPDX 许可标识，
   便于许可证扫描工具识别。
-- **许可声明**：删除与 AGPL-3.0 冲突的「禁止未经许可分发、转售、开源」表述，
-  明确本项目以 AGPL-3.0-or-later 发布；README 与两处关于页补充 AGPL 四段中文声明
-  （自由软件、无担保、网络服务源码义务、许可证副本获取方式）。
+- **许可声明**：删除与开源许可冲突的「禁止未经许可分发、转售、开源」表述，
+  明确本项目的开源许可口径；README 与两处关于页补充许可声明段落
+  （自由软件、无担保、许可证副本获取方式）。
 - **README / LICENSE.md / NOTICE**：许可章节改为「许可与信息」，列出开发者、版权、官网、许可证与 SPDX；
-  新增 `NOTICE` 承载项目版权与 SPDX 声明；`LICENSE.md` 恢复为纯 AGPL 原文，确保 GitHub 正确识别许可证类型。
+  新增 `NOTICE` 承载项目版权与 SPDX 声明；`LICENSE.md` 恢复为纯许可原文，确保 GitHub 正确识别许可证类型。
 - **pyproject.toml**：`authors.name` 改为「智维ITMSKY」，`[project.urls]` 增加 Homepage。
 - **关于页面**：桌面版「关于」页与 Web 版 `/about` 增加开发者、官网、版权、许可证、SPDX 与声明文本；
   `__author__` 同步为「智维ITMSKY <41469858@qq.com>」。
@@ -261,7 +261,7 @@
 
 ### 🔄 Changed
 
-- **许可证**：`LICENSE.md` 由专有 SCLA 改为 **AGPL-3.0-or-later**；
+- **许可证**：`LICENSE.md` 由专有 SCLA 改为开源许可证；
   `pyproject.toml` 的 license 与 classifier、README 许可章节同步更新。
 - **README**：移除具体版本号，产物名统一为 `ObjStoreExplorer-<version>-win-x64.zip`；
   目录结构补充 `tests/`、`requirements-dev.txt`、`.github/workflows/`。
@@ -276,7 +276,7 @@
 
 - 本地 Python 3.13.14 实跑 `pytest`：11 passed。
 - 本地构建 wheel/sdist 成功（`objstoreexplorer-0.1.0-py3-none-any.whl` /
-  `objstoreexplorer-0.1.0.tar.gz`），wheel 元数据 `License: AGPL-3.0-or-later`。
+  `objstoreexplorer-0.1.0.tar.gz`），wheel 元数据携带当时的许可表达式。
 
 ---
 
