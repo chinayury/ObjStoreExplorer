@@ -11,6 +11,13 @@
 #     WEB_WORKERS 环境变量控制进程数 (默认 1, 调大前提见 README "多 worker 说明")。
 FROM python:3.13-slim
 
+LABEL org.opencontainers.image.title="ObjStoreExplorer" \
+      org.opencontainers.image.description="MinIO / S3 对象存储管理工具 Web 容器版" \
+      org.opencontainers.image.vendor="智维ITMSKY" \
+      org.opencontainers.image.url="http://www.itmsky.com" \
+      org.opencontainers.image.source="https://github.com/chinayury/ObjStoreExplorer" \
+      org.opencontainers.image.licenses="MIT"
+
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
