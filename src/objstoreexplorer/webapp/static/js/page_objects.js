@@ -212,6 +212,9 @@ SPDX-License-Identifier: MIT
       let acc = "";
       parts.forEach((p) => {
         acc += p + "/";
+        /* 前导/连续斜杠产生空路径段: 累计 prefix 必须保留它 (否则后续
+           面包屑链接会拼错), 但不渲染空的链接文本。 */
+        if (!p) return;
         html += `<span class="sep">›</span><a href="javascript:void(0)" class="crumb-link" data-prefix="${OSE.escapeHtml(acc)}">${OSE.escapeHtml(p)}</a>`;
       });
     }

@@ -4,6 +4,12 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.7.1] — 2026-12-24 · 文件夹导航前缀边界
+
+- 向上导航与面包屑点击统一经 `FileManager.parent_prefix()` / `crumb_trail()` 处理：key 含前导斜杠或连续斜杠时产生的 prefix（如 `/`、`a//`）逐级回退，不再跳过层级或拼错路径。
+- Web 面包屑跳过空路径段的显示，同时保留其累计 prefix。
+- 新增 2 项回归测试，覆盖 `parent_prefix` 与 `crumb_trail` 的空路径段边界。
+
 ## [v0.7.0] — 2026-12-16 · 许可证迁移至 MIT
 
 - 项目许可证迁移为 MIT：`LICENSE.md` 换为 MIT 全文，`pyproject.toml` 的 SPDX 表达式与 `NOTICE` 同步更新。

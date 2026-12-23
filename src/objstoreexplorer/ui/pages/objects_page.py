@@ -27,6 +27,7 @@ from ..widgets.notifications import notify
 from ..widgets.search_entry import SearchEntry
 from ..widgets.text_viewer import show_text_viewer as _show_text_window
 from ...utils.helpers import format_bytes, format_timestamp
+from ...core.file_manager import FileManager
 from ..windows.sync_dialog import SyncDialog
 
 
@@ -55,6 +56,9 @@ class ObjectsPage(BasePage):
         # 状态属性在 __init__ 里初始化 (防止 UI 未构建时被外部访问)
         self.current_bucket: Optional[str] = None
         self.current_prefix: str = ""
+        # 面包屑各可点击段对应的完整 prefix (含前导/连续斜杠的空段时, 不能靠
+        # 显示文本反推; 见 _update_breadcrumb)
+        self._crumb_prefixes: List[str] = []
         # Tree iid ↔ S3 key 映射。S3 允许 key 含特殊字符(/、空格、emoji 等),
         # 但 Tk 的 iid 在某些场景下对这些字符处理有限制,所以用自增的 iid,
         # 真实 key 存在这两张表里。
@@ -295,12 +299,11 @@ class ObjectsPage(BasePage):
         if not hasattr(self, "breadcrumb") or self.breadcrumb is None:
             return
         segs: list[str] = []
+        trail = FileManager.crumb_trail(self.current_prefix)
+        self._crumb_prefixes = [prefix for _name, prefix in trail]
         if self.current_bucket:
             segs.append(self.current_bucket)
-        if self.current_prefix:
-            for part in self.current_prefix.rstrip("/").split("/"):
-                if part:
-                    segs.append(part)
+        segs.extend(name for name, _prefix in trail)
         if not segs:
             segs = ["(未选择桶)"]
         self.breadcrumb.set_segments(segs)
@@ -313,11 +316,9 @@ class ObjectsPage(BasePage):
             # 回桶根
             self.set_prefix("")
             return
-        # 重建 prefix 到第 idx 段
-        parts = [p for p in self.current_prefix.rstrip("/").split("/") if p]
-        new_parts = parts[:idx]   # 第 0 段是桶根,所以 idx 直接对应 parts 切片
-        new_prefix = "/".join(new_parts) + "/" if new_parts else ""
-        self.set_prefix(new_prefix)
+        # 用该段记录的真实 prefix, 而不是按显示名重新拼 (空路径段会拼错)
+        if 1 <= idx <= len(self._crumb_prefixes):
+            self.set_prefix(self._crumb_prefixes[idx - 1])
 
     def _load_objects(self) -> None:
         """加载对象列表 (首批 PAGE_SIZE 行, 其余点"加载更多")"""
@@ -510,12 +511,8 @@ class ObjectsPage(BasePage):
         type_str = str(values[3]) if len(values) > 3 else ""
 
         if self._is_parent_iid(item_id):
-            # 上级目录
-            parts = self.current_prefix.rstrip("/").split("/")
-            if len(parts) > 1:
-                self.current_prefix = "/".join(parts[:-1]) + "/"
-            else:
-                self.current_prefix = ""
+            # 上级目录 (交给 core 统一处理: 保留空路径段, 不跳过层级)
+            self.current_prefix = FileManager.parent_prefix(self.current_prefix)
             self.prefix_var.set(self.current_prefix)
             self._load_objects()
             return

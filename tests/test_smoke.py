@@ -834,3 +834,33 @@ def test_task_pause_resume_endpoints(admin_client, monkeypatch):
         assert "不支持暂停" in body["message"]
     finally:
         get_state().tasks = real
+
+
+# ==================== 文件夹导航前缀边界 ====================
+
+
+def test_parent_prefix_preserves_empty_path_segments():
+    """前导/连续斜杠前缀向上导航必须逐级回退, 不跳级"""
+    from objstoreexplorer.core.file_manager import FileManager
+
+    pp = FileManager.parent_prefix
+    assert pp("") == ""
+    assert pp("a/") == ""
+    assert pp("a/b/") == "a/"
+    assert pp("/") == ""
+    assert pp("/sub/") == "/"
+    assert pp("/file.txt/") == "/"
+    assert pp("a//") == "a/"
+    assert pp("a//b/") == "a//"
+
+
+def test_crumb_trail_keeps_real_prefix_for_empty_segments():
+    """面包屑跳过空段显示, 但每段携带的真实 prefix 不能丢空段"""
+    from objstoreexplorer.core.file_manager import FileManager
+
+    trail = FileManager.crumb_trail
+    assert trail("") == []
+    assert trail("/") == []
+    assert trail("a/b/") == [("a", "a/"), ("b", "a/b/")]
+    assert trail("/file.txt/") == [("file.txt", "/file.txt/")]
+    assert trail("a//b/") == [("a", "a/"), ("b", "a//b/")]

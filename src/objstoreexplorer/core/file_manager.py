@@ -464,6 +464,45 @@ class FileManager:
         p = prefix or ""
         return p if p.endswith("/") else p + "/"
 
+    @staticmethod
+    def parent_prefix(prefix: str) -> str:
+        """返回上一级文件夹 prefix
+
+        只去掉末尾一个 "/" 再按 "/" 分段, 保留空路径段: key 以 "/" 开头
+        或含连续 "/" 时 (如 "/file.txt"、"a//b.txt") 产生 "/"、"a//"
+        这样的 prefix, 向上必须逐级回退 (a// -> a/, /sub/ -> /),
+        不能跳过空段, 也不能把 "/" 落回错误的层级。
+        """
+        p = prefix or ""
+        if not p:
+            return ""
+        if p.endswith("/"):
+            p = p[:-1]
+        parts = p.split("/")
+        if len(parts) <= 1:
+            return ""
+        return "/".join(parts[:-1]) + "/"
+
+    @staticmethod
+    def crumb_trail(prefix: str) -> List[Tuple[str, str]]:
+        """把 prefix 拆成面包屑 [(显示名, 该段对应的完整 prefix), ...]
+
+        空路径段 (前导/连续斜杠) 不产生显示段, 但累计 prefix 仍按真实路径
+        保留 —— 点击面包屑任意一段必须回到它完整的 prefix。
+        """
+        p = prefix or ""
+        if not p:
+            return []
+        if p.endswith("/"):
+            p = p[:-1]
+        trail: List[Tuple[str, str]] = []
+        acc = ""
+        for part in p.split("/"):
+            acc += part + "/"
+            if part:
+                trail.append((part, acc))
+        return trail
+
     def _expand_folder(self, bucket: str, prefix: str) -> Tuple[bool, Any]:
         """列出文件夹下的全部对象 key (含占位对象本身, 不带上限)
 
