@@ -864,3 +864,89 @@ def test_crumb_trail_keeps_real_prefix_for_empty_segments():
     assert trail("a/b/") == [("a", "a/"), ("b", "a/b/")]
     assert trail("/file.txt/") == [("file.txt", "/file.txt/")]
     assert trail("a//b/") == [("a", "a/"), ("b", "a//b/")]
+
+
+# ==================== 同步下载目标复核 ====================
+
+
+class _SyncTransferStub:
+    def __init__(self):
+        self.calls = []
+
+    def download_objects(self, bucket, items, progress=None):
+        self.calls.append(list(items))
+        return [{"key": k, "local_path": p, "success": True, "message": ""} for k, p in items]
+
+
+def _sync_service_with_transfer():
+    from types import SimpleNamespace
+    from objstoreexplorer.services.sync_service import SyncService
+
+    transfer = _SyncTransferStub()
+    return SyncService(SimpleNamespace(transfer=transfer)), transfer
+
+
+def test_sync_download_guard_skips_target_appeared_after_plan(tmp_path):
+    """计划生成后本地出现同名文件: 跳过下载, 不覆盖新文件"""
+    from objstoreexplorer.services.sync_service import SyncPlan
+
+    svc, transfer = _sync_service_with_transfer()
+    target = tmp_path / "new.txt"
+    target.write_text("edited after plan", encoding="utf-8")
+    plan = SyncPlan(to_download=[("new.txt", str(target))],
+                    download_guard={str(target): None})
+    result = svc.execute_plan(plan, "bucket")
+    assert transfer.calls == []
+    assert result.download_failed == 1
+    assert "已变化" in result.errors[0]
+
+
+def test_sync_download_guard_skips_changed_local_target(tmp_path):
+    """计划生成后本地目标被修改: 跳过下载, 不覆盖编辑"""
+    from objstoreexplorer.services.sync_service import SyncPlan
+
+    svc, transfer = _sync_service_with_transfer()
+    target = tmp_path / "doc.txt"
+    target.write_text("changed", encoding="utf-8")
+    st = target.stat()
+    plan = SyncPlan(to_download=[("doc.txt", str(target))],
+                    download_guard={str(target): (st.st_size, st.st_mtime - 5)})
+    result = svc.execute_plan(plan, "bucket")
+    assert transfer.calls == []
+    assert result.download_failed == 1
+    assert "已变化" in result.errors[0]
+
+
+def test_sync_download_guard_allows_unchanged_and_absent_targets(tmp_path):
+    """目标未变化或仍不存在时正常下载"""
+    from objstoreexplorer.services.sync_service import SyncPlan
+
+    svc, transfer = _sync_service_with_transfer()
+    absent = tmp_path / "absent.txt"
+    same = tmp_path / "same.txt"
+    same.write_text("stable", encoding="utf-8")
+    st = same.stat()
+    plan = SyncPlan(
+        to_download=[("absent.txt", str(absent)), ("same.txt", str(same))],
+        download_guard={str(absent): None, str(same): (st.st_size, st.st_mtime)},
+    )
+    result = svc.execute_plan(plan, "bucket")
+    assert len(transfer.calls) == 1
+    assert transfer.calls[0] == [("absent.txt", str(absent)), ("same.txt", str(same))]
+    assert result.download_ok == 2 and result.download_failed == 0
+
+
+def test_sync_resolve_conflicts_records_download_guard():
+    """冲突选择「用远端」时登记本地快照, 供执行前复核"""
+    from objstoreexplorer.services.sync_service import (
+        LocalEntry, RemoteEntry, RESOLVE_USE_REMOTE,
+        SyncConflict, SyncPlan, SyncResult, SyncService,
+    )
+
+    local = LocalEntry(path=r"D:\data\a.txt", rel="a.txt", size=3, mtime=123.0)
+    remote = RemoteEntry(key="a.txt", rel="a.txt", size=4, last_modified=None)
+    plan = SyncPlan(conflicts=[SyncConflict(rel="a.txt", local=local, remote=remote)])
+    result = SyncResult()
+    SyncService(None)._resolve_conflicts(plan, lambda _c: RESOLVE_USE_REMOTE, result)
+    assert plan.to_download == [("a.txt", local.path)]
+    assert plan.download_guard[local.path] == (3, 123.0)

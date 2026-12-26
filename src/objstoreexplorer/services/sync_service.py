@@ -145,6 +145,10 @@ class SyncPlan:
     to_download: List[Tuple[str, str]] = field(default_factory=list)
     """[(remote_key, local_path), ...] 远端 -> 本地 (新增 + 解决冲突用远端)"""
 
+    download_guard: Dict[str, Optional[Tuple[int, float]]] = field(default_factory=dict)
+    """{local_path: (size, mtime)} —— 生成计划时下载目标的状态; None 表示当时不存在。
+    执行下载前复核: 目标出现新文件或被编辑就跳过, 避免覆盖计划生成后的本地改动。"""
+
     to_delete_remote: List[str] = field(default_factory=list)
     """[remote_key, ...] mirror 模式: 远端有, 本地无"""
 
@@ -343,6 +347,8 @@ class SyncService:
                         local_dir, rel.replace("/", os.sep),
                     )
                     plan.to_download.append((r.key, local_path))
+                    # 计划生成时目标不存在; 执行前若出现同名文件则跳过
+                    plan.download_guard[local_path] = None
                 else:
                     # PUSH 模式: 远端多余的保留
                     pass
@@ -470,10 +476,23 @@ class SyncService:
                     result.upload_failed += 1
                     result.errors.append(f"上传失败 {r['file']}: {r['message']}")
 
-        # 2) 下载
+        # 2) 下载 (下载前复核目标状态: 计划生成后目标出现新文件或被编辑就跳过,
+        #    不能拿远端副本覆盖用户的本地改动)
         if plan.to_download:
-            download_results = self._locator.transfer.download_objects(
-                bucket, plan.to_download, progress=progress_cb,
+            guarded = []
+            for key, local_path in plan.to_download:
+                if not self._download_target_unchanged(plan, local_path):
+                    result.download_failed += 1
+                    result.errors.append(
+                        f"下载跳过 {key}: 本地目标在生成计划后已变化, 未覆盖"
+                    )
+                    continue
+                guarded.append((key, local_path))
+            download_results = (
+                self._locator.transfer.download_objects(
+                    bucket, guarded, progress=progress_cb,
+                )
+                if guarded else []
             )
             for r in download_results:
                 if r["success"]:
@@ -544,11 +563,36 @@ class SyncService:
                 plan.to_upload.append((conflict.local.path, conflict.remote.key))
             elif action == RESOLVE_USE_REMOTE:
                 plan.to_download.append((conflict.remote.key, conflict.local.path))
+                # 记录冲突项的本地快照: 执行下载前若本地被改过就跳过
+                plan.download_guard[conflict.local.path] = (
+                    conflict.local.size, conflict.local.mtime,
+                )
             else:  # SKIP
                 result.skipped += 1
         plan.conflicts = remaining
 
     # ---------- 工具 ----------
+
+    @staticmethod
+    def _download_target_unchanged(plan: SyncPlan, local_path: str) -> bool:
+        """复核下载目标是否仍与生成计划时一致
+
+        未登记 guard 的调用方 (手工构造的计划) 保持原行为。
+        guard 为 None 表示计划时目标不存在: 现在出现了就视为已变化。
+        """
+        if local_path not in plan.download_guard:
+            return True
+        expected = plan.download_guard[local_path]
+        if expected is None:
+            return not os.path.exists(local_path)
+        try:
+            st = os.stat(local_path)
+        except OSError:
+            return False
+        return (
+            st.st_size == expected[0]
+            and abs(st.st_mtime - expected[1]) < 1e-6
+        )
 
     @staticmethod
     def _norm_prefix(prefix: str) -> str:
