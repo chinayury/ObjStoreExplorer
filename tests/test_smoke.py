@@ -950,3 +950,106 @@ def test_sync_resolve_conflicts_records_download_guard():
     SyncService(None)._resolve_conflicts(plan, lambda _c: RESOLVE_USE_REMOTE, result)
     assert plan.to_download == [("a.txt", local.path)]
     assert plan.download_guard[local.path] == (3, 123.0)
+
+
+def _truncated_copy_conflict(tmp_path, local_bytes, remote_bytes,
+                             remote_newer=True, etag=None):
+    """构造一个两端内容不同、本地文件已落盘的冲突项"""
+    import hashlib
+    from datetime import datetime, timezone
+    from objstoreexplorer.services.sync_service import (
+        LocalEntry, RemoteEntry, SyncConflict,
+    )
+
+    path = tmp_path / "data.bin"
+    path.write_bytes(local_bytes)
+    st = path.stat()
+    local = LocalEntry(path=str(path), rel="data.bin", size=st.st_size, mtime=st.st_mtime)
+    remote_ts = st.st_mtime + (60 if remote_newer else -60)
+    remote = RemoteEntry(
+        key="prefix/data.bin",
+        rel="data.bin",
+        size=len(remote_bytes),
+        last_modified=datetime.fromtimestamp(remote_ts, tz=timezone.utc),
+        etag=etag if etag is not None else hashlib.md5(remote_bytes).hexdigest(),
+    )
+    return SyncConflict(rel="data.bin", local=local, remote=remote), path
+
+
+def test_sync_keeps_local_file_when_remote_is_truncated_copy(tmp_path):
+    """远端只是本地文件的开头一段(上传中断残留): 选「用远端」也不覆盖本地"""
+    from objstoreexplorer.services.sync_service import (
+        RESOLVE_USE_REMOTE, SyncPlan, SyncResult, SyncService,
+    )
+
+    full = b"complete local content"
+    conflict, path = _truncated_copy_conflict(tmp_path, full, full[:10])
+    plan = SyncPlan(conflicts=[conflict])
+    result = SyncResult()
+    SyncService(None)._resolve_conflicts(plan, lambda _c: RESOLVE_USE_REMOTE, result)
+    assert plan.to_download == []
+    assert plan.download_guard == {}
+    assert result.download_failed == 1
+    assert "截断副本" in result.errors[0]
+    assert path.read_bytes() == full
+
+
+def test_sync_downloads_when_remote_is_not_local_prefix(tmp_path):
+    """远端更小但内容不是本地文件的开头: 按用户选择正常下载"""
+    from objstoreexplorer.services.sync_service import (
+        RESOLVE_USE_REMOTE, SyncPlan, SyncResult, SyncService,
+    )
+
+    full = b"complete local content"
+    conflict, _path = _truncated_copy_conflict(tmp_path, full, b"0123456789")
+    plan = SyncPlan(conflicts=[conflict])
+    result = SyncResult()
+    SyncService(None)._resolve_conflicts(plan, lambda _c: RESOLVE_USE_REMOTE, result)
+    assert plan.to_download == [(conflict.remote.key, conflict.local.path)]
+    assert result.errors == [] and result.download_failed == 0
+
+
+def test_sync_downloads_when_remote_prefix_is_older(tmp_path):
+    """远端是本地文件的开头但更旧: 属于回退到旧版本, 不拦截"""
+    from objstoreexplorer.services.sync_service import (
+        RESOLVE_USE_REMOTE, SyncPlan, SyncResult, SyncService,
+    )
+
+    full = b"complete local content"
+    conflict, _path = _truncated_copy_conflict(tmp_path, full, full[:10], remote_newer=False)
+    plan = SyncPlan(conflicts=[conflict])
+    result = SyncResult()
+    SyncService(None)._resolve_conflicts(plan, lambda _c: RESOLVE_USE_REMOTE, result)
+    assert plan.to_download == [(conflict.remote.key, conflict.local.path)]
+    assert result.errors == [] and result.download_failed == 0
+
+
+def test_sync_downloads_when_remote_etag_is_unusable(tmp_path):
+    """分片 ETag 无法判定内容: 保持原行为, 不误拦截"""
+    import hashlib
+    from objstoreexplorer.services.sync_service import (
+        RESOLVE_USE_REMOTE, SyncPlan, SyncResult, SyncService,
+    )
+
+    full = b"complete local content"
+    multipart_etag = hashlib.md5(full[:10]).hexdigest() + "-2"
+    conflict, _path = _truncated_copy_conflict(tmp_path, full, full[:10], etag=multipart_etag)
+    plan = SyncPlan(conflicts=[conflict])
+    result = SyncResult()
+    SyncService(None)._resolve_conflicts(plan, lambda _c: RESOLVE_USE_REMOTE, result)
+    assert plan.to_download == [(conflict.remote.key, conflict.local.path)]
+    assert result.errors == [] and result.download_failed == 0
+
+
+def test_file_md5_prefix_edge_cases(tmp_path):
+    """前缀 MD5: 正常长度返回摘要, 长度非法/超长/文件缺失返回空串"""
+    import hashlib
+    from objstoreexplorer.services.sync_service import file_md5_prefix
+
+    path = tmp_path / "x.bin"
+    path.write_bytes(b"abcdef")
+    assert file_md5_prefix(str(path), 3) == hashlib.md5(b"abc").hexdigest()
+    assert file_md5_prefix(str(path), 6) == hashlib.md5(b"abcdef").hexdigest()
+    assert file_md5_prefix(str(path), 0) == ""
+    assert file_md5_prefix(str(path), 10) == ""
+    assert file_md5_prefix(str(tmp_path / "missing.bin"), 3) == ""

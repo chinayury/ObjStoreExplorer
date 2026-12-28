@@ -77,6 +77,29 @@ def file_md5(path: str) -> str:
     return digest
 
 
+def file_md5_prefix(path: str, length: int) -> str:
+    """计算本地文件前 length 字节的 MD5 (用于判断远端是否为本地文件的截断副本)
+
+    length <= 0、文件读不到或文件比 length 短时返回空串, 调用方按「无法判定」处理。
+    """
+    if length <= 0:
+        return ""
+
+    h = hashlib.md5()
+    try:
+        with open(path, "rb") as f:
+            remaining = length
+            while remaining > 0:
+                block = f.read(min(_MD5_CHUNK, remaining))
+                if not block:
+                    return ""
+                h.update(block)
+                remaining -= len(block)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
 # ==================== 数据类 ====================
 
 
@@ -415,6 +438,34 @@ class SyncService:
             return ""
         return e
 
+    def _remote_is_truncated_copy(self, l: LocalEntry, r: RemoteEntry) -> bool:
+        """远端对象是否只是本地文件的开头一段 (上传中断残留的截断副本)
+
+        上传中断时远端可能留下一个只有开头的对象, 且修改时间是现在; 下一次同步
+        若按「用远端」把它下载下来, 会把本地完整文件换成残缺副本。
+
+        全部满足才判定为截断副本 (拿不准时保持原行为, 由用户决定):
+          - 远端严格小于本地: 0 < r.size < l.size
+          - 远端不比本地旧 (last_modified 缺失时无法判定)
+          - 远端 ETag 可用 (单次上传的 ETag 即内容 MD5)
+          - 本地文件前 r.size 字节的 MD5 与远端 ETag 一致
+
+        远端更旧时属于「回退到旧版本」的显式选择, 不拦截。
+        """
+        if r.size <= 0 or r.size >= l.size:
+            return False
+        if r.last_modified is None:
+            return False
+        if r.last_modified.timestamp() < l.mtime - self.MTIME_TOLERANCE:
+            return False
+        remote_etag = self._normalize_etag(r.etag)
+        if not remote_etag:
+            return False
+        local_prefix_etag = file_md5_prefix(l.path, r.size)
+        if not local_prefix_etag:
+            return False
+        return local_prefix_etag == remote_etag
+
     # ---------- 执行 ----------
 
     def execute_plan(
@@ -562,6 +613,15 @@ class SyncService:
             elif action == RESOLVE_USE_LOCAL:
                 plan.to_upload.append((conflict.local.path, conflict.remote.key))
             elif action == RESOLVE_USE_REMOTE:
+                # 远端只是本地文件的开头一段 (上传中断的截断副本): 保留本地文件
+                if self._remote_is_truncated_copy(conflict.local, conflict.remote):
+                    result.download_failed += 1
+                    result.errors.append(
+                        f"下载跳过 {conflict.remote.key}: 远端副本只有本地文件的前 "
+                        f"{conflict.remote.size} 字节且内容一致 (疑似上传中断的截断副本), "
+                        f"已保留本地文件"
+                    )
+                    continue
                 plan.to_download.append((conflict.remote.key, conflict.local.path))
                 # 记录冲突项的本地快照: 执行下载前若本地被改过就跳过
                 plan.download_guard[conflict.local.path] = (
