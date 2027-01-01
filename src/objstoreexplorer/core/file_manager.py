@@ -745,6 +745,31 @@ class FileManager:
         ok, _ = self._client.stat_object(bucket, key)
         return ok
 
+    # 客户端 stat_object 对「对象不存在」返回的固定文案 (见 s3_client_v1.stat_object)
+    _NOT_FOUND_MESSAGE = "对象不存在"
+
+    def object_state(self, bucket: str, key: str) -> Tuple[Optional[bool], str]:
+        """三态存在性检查
+
+        Returns:
+            (True, "")   对象存在
+            (False, "")  确认不存在 (NoSuchKey)
+            (None, 原因) 无法判定 (网络/权限/未连接等异常)
+
+        exists() 把探测失败也当成「不存在」, 冲突检查点用它会把「跳过已存在」
+        变成静默覆盖; 需要区分时用本方法, 无法判定时调用方按「不覆盖」处理。
+        """
+        try:
+            ok, info = self._client.stat_object(bucket, key)
+        except Exception as e:  # noqa: BLE001 - 探测异常同样按无法判定处理
+            return None, str(e) or type(e).__name__
+        if ok:
+            return True, ""
+        message = info if isinstance(info, str) else ""
+        if message.strip() == self._NOT_FOUND_MESSAGE:
+            return False, ""
+        return None, message or "存在性检查失败"
+
 
 # ==================== 下载暂存校验 (桌面/Web 共用) ====================
 

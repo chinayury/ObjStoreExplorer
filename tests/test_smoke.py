@@ -1053,3 +1053,127 @@ def test_file_md5_prefix_edge_cases(tmp_path):
     assert file_md5_prefix(str(path), 0) == ""
     assert file_md5_prefix(str(path), 10) == ""
     assert file_md5_prefix(str(tmp_path / "missing.bin"), 3) == ""
+
+
+def _object_state_fm(states):
+    """只实现 object_state 的 file_manager 替身; states: {key: (state, reason)}"""
+    from types import SimpleNamespace
+
+    def object_state(bucket, key):
+        return states.get(key, (False, ""))
+
+    return SimpleNamespace(object_state=object_state)
+
+
+def _conflict_manager_and_task():
+    from types import SimpleNamespace
+    from objstoreexplorer.webapp.tasks import WebTaskManager
+
+    manager = WebTaskManager.__new__(WebTaskManager)
+    return manager, SimpleNamespace(details=[], id="t1")
+
+
+def test_object_state_distinguishes_not_found_from_probe_error():
+    """三态存在性: 存在 / 确认不存在 / 探测失败可区分"""
+    from objstoreexplorer.core.file_manager import FileManager
+
+    class _Client:
+        def __init__(self, result=None, error=None):
+            self._result = result
+            self._error = error
+
+        def stat_object(self, bucket, key):
+            if self._error is not None:
+                raise self._error
+            return self._result
+
+    fm = FileManager.__new__(FileManager)
+    fm._client = _Client(result=(True, {"size": 1}))
+    assert fm.object_state("b", "k") == (True, "")
+    fm._client = _Client(result=(False, "对象不存在"))
+    assert fm.object_state("b", "k") == (False, "")
+    fm._client = _Client(result=(False, "服务拒绝连接"))
+    assert fm.object_state("b", "k") == (None, "服务拒绝连接")
+    fm._client = _Client(error=TimeoutError("timed out"))
+    state, reason = fm.object_state("b", "k")
+    assert state is None and "timed out" in reason
+
+
+def test_upload_conflict_skip_stops_when_probe_fails():
+    """skip 策略探测失败: 记失败并放弃上传, 不覆盖可能已存在的对象"""
+    manager, task = _conflict_manager_and_task()
+    fm = _object_state_fm({"a.txt": (None, "服务拒绝连接")})
+    assert manager._apply_conflict(fm, "bucket", "a.txt", "skip", task, "a.txt") is None
+    assert task.details[0]["success"] is False
+    assert "存在性检查失败" in task.details[0]["message"]
+
+
+def test_upload_conflict_skip_still_skips_existing_object():
+    """skip 策略对象确实存在: 保持原行为 (跳过并记成功)"""
+    manager, task = _conflict_manager_and_task()
+    fm = _object_state_fm({"a.txt": (True, "")})
+    assert manager._apply_conflict(fm, "bucket", "a.txt", "skip", task, "a.txt") is None
+    assert task.details[0]["success"] is True
+    assert "已存在" in task.details[0]["message"]
+
+
+def test_upload_conflict_rename_uses_first_free_name():
+    """rename 策略: 依次探测候选名, 取首个空闲名"""
+    manager, task = _conflict_manager_and_task()
+    fm = _object_state_fm({"a.txt": (True, ""), "a(1).txt": (True, ""), "a(2).txt": (False, "")})
+    assert manager._apply_conflict(fm, "bucket", "a.txt", "rename", task, "a.txt") == "a(2).txt"
+    assert task.details == []
+
+
+def test_upload_conflict_rename_stops_when_probe_fails():
+    """rename 策略候选名探测失败: 记失败并放弃上传, 不退回覆盖语义"""
+    manager, task = _conflict_manager_and_task()
+    fm = _object_state_fm({"a.txt": (True, ""), "a(1).txt": (None, "网络超时")})
+    assert manager._apply_conflict(fm, "bucket", "a.txt", "rename", task, "a.txt") is None
+    assert task.details[0]["success"] is False
+    assert "存在性检查失败" in task.details[0]["message"]
+
+
+def _clipboard_service_with_state(state):
+    from types import SimpleNamespace
+    from objstoreexplorer.services.clipboard_service import ClipboardService
+
+    calls = []
+
+    class _FM:
+        def object_state(self, bucket, key):
+            return state
+
+        def copy_object(self, *args, **kwargs):
+            calls.append(args)
+            return True, "ok"
+
+    service = ClipboardService(locator=SimpleNamespace(file_manager=_FM()))
+    service.copy([{"bucket": "src", "key": "a.txt", "name": "a.txt", "is_dir": False}])
+    return service, calls
+
+
+def test_paste_stops_when_target_probe_fails():
+    """粘贴前探测失败: 该条目停下并说明原因, 不静默覆盖目标"""
+    service, calls = _clipboard_service_with_state((None, "服务拒绝连接"))
+    results = service.paste("dst", "sub/")
+    assert calls == []
+    assert len(results) == 1
+    assert results[0]["success"] is False and results[0]["conflict"] is False
+    assert "存在性检查失败" in results[0]["message"]
+
+
+def test_find_conflicts_reports_probe_failure_as_conflict():
+    """预检把探测失败的目标当作需确认的冲突返回"""
+    service, _calls = _clipboard_service_with_state((None, "服务拒绝连接"))
+    assert service.find_conflicts("dst", "sub/") == ["sub/a.txt"]
+    service_free, _calls2 = _clipboard_service_with_state((False, ""))
+    assert service_free.find_conflicts("dst", "sub/") == []
+
+
+def test_paste_still_blocks_on_existing_target():
+    """目标确认存在: 保持冲突保护 (conflict=True, 不执行复制)"""
+    service, calls = _clipboard_service_with_state((True, ""))
+    results = service.paste("dst", "sub/")
+    assert calls == []
+    assert results[0]["conflict"] is True

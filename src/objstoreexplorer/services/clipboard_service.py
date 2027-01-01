@@ -11,7 +11,7 @@
 """
 from __future__ import annotations
 import os
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Optional, Tuple
 
 from ..config.exceptions import ValidationError
 
@@ -136,21 +136,34 @@ class ClipboardService:
             targets.append(f"{prefix}{base_name}")
         return targets
 
+    @staticmethod
+    def _object_state(fm, bucket: str, key: str) -> Tuple[Optional[bool], str]:
+        """三态存在性: (True, "") 存在 / (False, "") 不存在 / (None, 原因) 无法判定。
+
+        鸭子类型的旧 file_manager 没有 object_state 时退回 exists() (原行为)。
+        """
+        checker = getattr(fm, "object_state", None)
+        if checker is None:
+            try:
+                return bool(fm.exists(bucket, key)), ""
+            except Exception as e:  # noqa: BLE001 - 探测异常按无法判定处理
+                return None, str(e) or type(e).__name__
+        return checker(bucket, key)
+
     def find_conflicts(self, target_bucket: str, target_prefix: str) -> List[str]:
         """预检: 返回粘贴后会覆盖的既有对象 key 列表
 
         UI 应在真正粘贴前用它弹二次确认 (覆盖不可逆)。
+        探测失败的目标同样列入: 拿不准就按「会覆盖」提示, 由用户确认。
         """
         if not self._items or self._locator is None:
             return []
         fm = self._locator.file_manager
         conflicts: List[str] = []
         for new_key in self._target_keys(target_bucket, target_prefix):
-            try:
-                if fm.exists(target_bucket, new_key):
-                    conflicts.append(new_key)
-            except Exception:  # noqa: BLE001 - 探测失败不当冲突, 交给 paste 处理
-                continue
+            state, _reason = self._object_state(fm, target_bucket, new_key)
+            if state is not False:
+                conflicts.append(new_key)
         return conflicts
 
     def paste(self, target_bucket: str, target_prefix: str) -> List[Dict[str, Any]]:
@@ -188,12 +201,17 @@ class ClipboardService:
         results: List[Dict[str, Any]] = []
 
         for item, new_key in zip(self._items, self._target_keys(target_bucket, target_prefix)):
-            # 覆盖保护: 同名目标已存在就停下, 交给 UI 确认
-            try:
-                exists = fm.exists(target_bucket, new_key)
-            except Exception:  # noqa: BLE001 - 探测失败不阻断粘贴
-                exists = False
-            if exists:
+            # 覆盖保护: 同名目标已存在就停下, 交给 UI 确认;
+            # 探测失败同样停下 —— 不能把「目标已存在」当成「不存在」而静默覆盖
+            state, reason = self._object_state(fm, target_bucket, new_key)
+            if state is None:
+                results.append({
+                    "key": item.key, "new_key": new_key,
+                    "success": False, "conflict": False,
+                    "message": f"目标存在性检查失败, 已停止以避免覆盖: {reason}",
+                })
+                continue
+            if state:
                 results.append({
                     "key": item.key, "new_key": new_key,
                     "success": False, "conflict": True,

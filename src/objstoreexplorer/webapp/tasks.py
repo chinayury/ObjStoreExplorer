@@ -31,7 +31,7 @@ import time
 import uuid
 import zipfile
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 
 from ..config.settings import TEMP_DIR
 from ..core.file_manager import download_verified
@@ -321,42 +321,63 @@ class WebTaskManager:
                         task: WebTask, rel: str) -> Optional[str]:
         """上传前同名冲突检查点 (overwrite 策略不经过此函数)。
 
-        返回实际上传 key; skip 命中已存在时记明细并返回 None (调用方跳过)。
-        rename 命中时换 name(n).ext 首个空闲名。存在性检查不可用时按原
-        行为 (覆盖) 上传——检查点故障不拒绝上传, 如实降级。
+        返回实际上传 key; 需要跳过或探测失败时记明细并返回 None (调用方不上传)。
+        skip / rename 策略下探测失败按「不覆盖」处理: 这一项记失败待重试,
+        不能把「跳过已存在」变成静默覆盖。
         """
-        try:
-            exists = fm.exists(bucket, key)
-        except Exception:
-            logger.debug(
-                "冲突检查点 exists 调用失败, 按覆盖处理 (task=%s key=%s)",
-                task.id, key, exc_info=True)
-            return key
-        if not exists:
+        state, reason = self._object_state(fm, bucket, key)
+        if state is None:
+            logger.warning("冲突检查点探测失败, 未上传 (task=%s key=%s): %s",
+                           task.id, key, reason)
+            task.details.append({
+                "file": rel, "key": key, "success": False,
+                "message": f"存在性检查失败, 未上传以避免覆盖: {reason}",
+            })
+            return None
+        if not state:
             return key
         if conflict == "skip":
             task.details.append({"file": rel, "key": key, "success": True,
                                  "message": "已存在, 按策略跳过 (未上传)"})
             return None
         if conflict == "rename":
-            return self._renamed_key(fm, bucket, key)
+            return self._renamed_key(fm, bucket, key, task, rel)
         return key  # 未知策略兜底: 与 overwrite 一致
 
     @staticmethod
-    def _renamed_key(fm, bucket: str, key: str) -> str:
+    def _object_state(fm, bucket: str, key: str) -> Tuple[Optional[bool], str]:
+        """三态存在性: (True, "") 存在 / (False, "") 不存在 / (None, 原因) 无法判定。
+
+        鸭子类型的旧 file_manager 没有 object_state 时退回 exists() (原行为)。
+        """
+        checker = getattr(fm, "object_state", None)
+        if checker is None:
+            return bool(fm.exists(bucket, key)), ""
+        return checker(bucket, key)
+
+    def _renamed_key(self, fm, bucket: str, key: str, task: WebTask,
+                     rel: str) -> Optional[str]:
         """找首个空闲的 name(1).ext / name(2).ext… (与本地暂存去重同约定);
-        连续 100 次撞名则退回原 key (覆盖语义兜底, 不死循环)"""
+        探测失败或连续 100 次撞名时记失败并返回 None (不退回覆盖语义)。"""
         head, sep, last = key.rpartition("/")
         stem, dot, ext = last.rpartition(".")
         for n in range(1, 101):
             cand_last = f"{stem}({n}){dot}{ext}" if dot else f"{last}({n})"
             cand = f"{head}{sep}{cand_last}" if sep else cand_last
-            try:
-                if not fm.exists(bucket, cand):
-                    return cand
-            except Exception:
-                break
-        return key
+            state, reason = self._object_state(fm, bucket, cand)
+            if state is None:
+                task.details.append({
+                    "file": rel, "key": cand, "success": False,
+                    "message": f"存在性检查失败, 未上传以避免覆盖: {reason}",
+                })
+                return None
+            if not state:
+                return cand
+        task.details.append({
+            "file": rel, "key": key, "success": False,
+            "message": "连续 100 个候选名都已存在, 未上传以避免覆盖",
+        })
+        return None
 
     # ==================== 任务执行 ====================
 
